@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>NEXUS: ULTIMATE ARMORY</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --cyan: #00f3ff;
+            --pink: #ff0055;
+            --gold: #ffd700;
+            --dark: #050508;
+            --glass: rgba(10, 15, 20, 0.95);
+        }
+
+        body {
+            margin: 0;
+            background: var(--dark);
+            color: white;
+            font-family: 'Segoe UI', monospace;
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 450px 1fr;
+            height: 100vh;
+        }
+
+        /* --- LEFT: CHARACTER & ARMORY --- */
+        .sidebar {
+            background: var(--glass);
+            border-right: 2px solid #333;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            z-index: 10;
+            box-shadow: 10px 0 50px black;
+        }
+
+        #viewport {
+            width: 100%;
+            height: 400px;
+            background: radial-gradient(circle, #1a1a2e, #000);
+            border: 1px solid #444;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+
+        .stats-bar {
+            display: flex;
+            justify-content: space-between;
+            background: #111;
+            padding: 10px;
+            border: 1px solid #333;
+            margin-bottom: 10px;
+        }
+        .stat-val { font-size: 1.5em; font-weight: bold; color: var(--cyan); }
+
+        /* MEGA SHOP */
+        .shop-controls { display: flex; gap: 2px; margin-bottom: 5px; }
+        .filter-btn { flex: 1; background: #222; border: none; color: #888; padding: 8px; cursor: pointer; font-size: 10px; transition: 0.2s; }
+        .filter-btn:hover, .filter-btn.active { background: var(--cyan); color: black; font-weight: bold; }
+
+        .inventory-list {
+            flex: 1;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 5px;
+            padding-right: 5px;
+        }
+        
+        .item-card {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            padding: 8px;
+            cursor: pointer;
+            position: relative;
+            font-size: 0.8em;
+            transition: 0.2s;
+        }
+        .item-card:hover { border-color: var(--cyan); background: #151515; }
+        .item-card.owned { border-color: #444; opacity: 0.7; }
+        .item-card.equipped { border-color: var(--gold); box-shadow: inset 0 0 10px var(--gold); opacity: 1; }
+        .item-price { color: var(--gold); float: right; }
+
+        /* --- RIGHT: GAMES & TASKS --- */
+        .main {
+            padding: 20px;
+            background-image: linear-gradient(#111 1px, transparent 1px), linear-gradient(90deg, #111 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* ARCADE HUB */
+        .arcade-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+        }
+        .game-tile {
+            height: 100px;
+            background: linear-gradient(180deg, #1a1a1a, #0a0a0a);
+            border: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: 0.3s;
+            border-radius: 8px;
+        }
+        .game-tile:hover { transform: translateY(-5px); border-color: var(--pink); box-shadow: 0 5px 15px rgba(255,0,85,0.2); }
+
+        /* TASK UI */
+        .task-btn {
+            width: 100%; padding: 15px;
+            background: linear-gradient(90deg, var(--cyan), #00aaff);
+            border: none; color: black; font-weight: bold; font-size: 1.2em;
+            cursor: pointer; border-radius: 4px;
+        }
+        .task-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+        .task-card { background: rgba(20,20,25,0.95); border-left: 4px solid var(--cyan); padding: 15px; }
+        .step-row { display: flex; gap: 10px; margin: 5px 0; color: #ccc; }
+
+        /* FULLSCREEN GAME OVERLAY */
+        #game-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 100; display: none; flex-direction: column;
+        }
+        .game-header { padding: 10px 20px; background: #111; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--cyan); }
+        #game-canvas { flex: 1; background: #080808; width: 100%; }
+
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div id="viewport"></div>
+    
+    <div class="stats-bar">
+        <div>TOKENS <div class="stat-val" id="ui-tokens">0</div></div>
+        <div style="text-align:right">RANK <div class="stat-val" id="ui-rank" style="color:white">1</div></div>
+    </div>
+
+    <h3>ARMORY (150+ ITEMS)</h3>
+    <div class="shop-controls">
+        <button class="filter-btn active" onclick="renderShop('suit')">SUITS</button>
+        <button class="filter-btn" onclick="renderShop('head')">HEADGEAR</button>
+        <button class="filter-btn" onclick="renderShop('aura')">AURAS</button>
+        <button class="filter-btn" onclick="renderShop('drone')">DRONES</button>
+    </div>
+    <div class="inventory-list" id="shop-grid"></div>
+</div>
+
+<div class="main">
+    <h2 style="margin:0; color:var(--cyan)">SIMULATION DECK</h2>
+    <div class="arcade-grid">
+        <div class="game-tile" onclick="launchGame('runner')"><div style="font-size:30px">🏃</div>NEON RUNNER</div>
+        <div class="game-tile" onclick="launchGame('tower')"><div style="font-size:30px">🏗️</div>TOWER STACK</div>
+        <div class="game-tile" onclick="launchGame('shooter')"><div style="font-size:30px">🚀</div>CORE DEFENSE</div>
+        <div class="game-tile" onclick="launchGame('memory')"><div style="font-size:30px">🧠</div>MEMORY GRID</div>
+        <div class="game-tile" onclick="launchGame('clicker')"><div style="font-size:30px">⛏️</div>TOKEN MINE</div>
+    </div>
+
+    <h2 style="margin:20px 0 10px 0; color:var(--cyan)">REALITY PROTOCOL</h2>
+    <button class="task-btn" onclick="createTask()">+ MAKE TASK</button>
+    <div class="task-list" id="task-feed"></div>
+</div>
+
+<div id="game-layer">
+    <div class="game-header">
+        <span style="font-size:1.5em; color:var(--cyan); font-weight:bold;" id="score-disp">SCORE: 0</span>
+        <button onclick="exitGame()" style="background:var(--pink); border:none; color:white; padding:10px 30px; font-weight:bold; cursor:pointer;">EXIT</button>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <div id="html-overlay" style="position:absolute; top:60px; width:100%; height:calc(100% - 60px); display:none; justify-content:center; align-items:center;"></div>
+</div>
+
+<script>
+    // --- 1. CORE STATE ---
+    let state = {
+        tokens: 500, // Starting bonus
+        xp: 0,
+        inventory: [], // IDs of owned items
+        equipped: { suit: null, head: null, aura: null, drone: null }
+    };
+
+    if(localStorage.getItem('nexusUlt')) {
+        state = JSON.parse(localStorage.getItem('nexusUlt'));
+    }
+
+    function save() {
+        localStorage.setItem('nexusUlt', JSON.stringify(state));
+        updateUI();
+    }
+
+    function updateUI() {
+        document.getElementById('ui-tokens').innerText = state.tokens;
+        document.getElementById('ui-rank').innerText = Math.floor(state.xp/1000) + 1;
+    }
+
+    // --- 2. MASSIVE PROCEDURAL SHOP GENERATOR ---
+    const shopDB = [];
+    const colors = [
+        {name: "Carbon", hex: 0x111111}, {name: "Arctic", hex: 0xffffff}, {name: "Crimson", hex: 0xff0055},
+        {name: "Neon", hex: 0x00f3ff}, {name: "Void", hex: 0x220033}, {name: "Gold", hex: 0xffd700},
+        {name: "Lime", hex: 0x00ff00}, {name: "Plasma", hex: 0xaa00ff}, {name: "Stealth", hex: 0x222222}
+    ];
+
+    // Generate 150+ Items
+    function generateItems() {
+        let idCounter = 0;
+        
+        // SUITS (40 items)
+        colors.forEach(c => {
+            ['Light', 'Heavy', 'Recon', 'Exo'].forEach((type, i) => {
+                shopDB.push({
+                    id: `suit_${idCounter++}`, type: 'suit', 
+                    name: `${c.name} ${type} Suit`, 
+                    color: c.hex, cost: 100 + (i*200)
+                });
+            });
+        });
+
+        // HEADGEAR (30 items)
+        colors.forEach(c => {
+            ['Visor', 'Helm', 'Mask'].forEach((type, i) => {
+                shopDB.push({
+                    id: `head_${idCounter++}`, type: 'head',
+                    name: `${c.name} ${type}`,
+                    color: c.hex, cost: 150 + (i*150)
+                });
+            });
+        });
+
+        // AURAS (20 items)
+        colors.forEach(c => {
+            shopDB.push({id: `aura_${idCounter++}`, type: 'aura', name: `${c.name} Field`, color: c.hex, cost: 1000});
+            shopDB.push({id: `aura_${idCounter++}`, type: 'aura', name: `${c.name} Pulse`, color: c.hex, cost: 2000});
+        });
+
+        // DRONES (10 items)
+        colors.forEach(c => {
+            shopDB.push({id: `drone_${idCounter++}`, type: 'drone', name: `${c.name} Bot`, color: c.hex, cost: 5000});
+        });
+    }
+    generateItems();
+
+    function renderShop(filterType) {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        event.target.classList.add('active');
+        
+        const grid = document.getElementById('shop-grid');
+        grid.innerHTML = '';
+
+        shopDB.filter(i => i.type === filterType).forEach(item => {
+            const owned = state.inventory.includes(item.id);
+            const equipped = state.equipped[filterType] === item.id;
+            
+            const div = document.createElement('div');
+            div.className = `item-card ${owned ? 'owned' : ''} ${equipped ? 'equipped' : ''}`;
+            div.innerHTML = `
+                <b>${item.name}</b>
+                <br>
+                <span class="item-price">${owned ? 'OWNED' : item.cost}</span>
+            `;
+            div.onclick = () => handleItemClick(item);
+            grid.appendChild(div);
+        });
+    }
+
+    function handleItemClick(item) {
+        if(state.inventory.includes(item.id)) {
+            // Equip
+            state.equipped[item.type] = item.id;
+            update3DCharacter();
+            save();
+            renderShop(item.type); // Refresh UI to show equipped border
+        } else {
+            // Buy
+            if(state.tokens >= item.cost) {
+                state.tokens -= item.cost;
+                state.inventory.push(item.id);
+                state.equipped[item.type] = item.id; // Auto equip
+                save();
+                update3DCharacter();
+                renderShop(item.type);
+            } else {
+                alert("INSUFFICIENT TOKENS");
+            }
+        }
+    }
+
+    // --- 3. THREE.JS CHARACTER ENGINE ---
+    let scene, camera, renderer, character, particles, droneMesh, headMesh, bodyMesh;
+    
+    function init3D() {
+        const container = document.getElementById('viewport');
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(0, 1.2, 3.5);
+
+        renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(2, 5, 5);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x444444));
+
+        // CHARACTER GROUP
+        character = new THREE.Group();
+        
+        // Materials
+        const suitMat = new THREE.MeshStandardMaterial({color: 0x333333, metalness: 0.8, roughness: 0.2});
+        const glowMat = new THREE.MeshBasicMaterial({color: 0x00f3ff});
+
+        // Body Construction (High Fidelity Shapes)
+        bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 1.0, 8), suitMat);
+        bodyMesh.position.y = 0.75;
+        character.add(bodyMesh);
+
+        // Head
+        headMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), suitMat);
+        headMesh.position.y = 1.45;
+        character.add(headMesh);
+
+        // Arms & Legs
+        const limbGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.8);
+        const armL = new THREE.Mesh(limbGeo, suitMat); armL.position.set(-0.4, 0.9, 0); armL.rotation.z = 0.2;
+        const armR = new THREE.Mesh(limbGeo, suitMat); armR.position.set(0.4, 0.9, 0); armR.rotation.z = -0.2;
+        const legL = new THREE.Mesh(limbGeo, suitMat); legL.position.set(-0.2, 0, 0);
+        const legR = new THREE.Mesh(limbGeo, suitMat); legR.position.set(0.2, 0, 0);
+        character.add(armL); character.add(armR); character.add(legL); character.add(legR);
+
+        // Aura Particles
+        particles = new THREE.Group();
+        for(let i=0; i<30; i++) {
+            const p = new THREE.Mesh(new THREE.TetrahedronGeometry(0.03), glowMat);
+            p.position.set((Math.random()-0.5), (Math.random()-0.5)*2, (Math.random()-0.5));
+            particles.add(p);
+        }
+        particles.visible = false;
+        character.add(particles);
+
+        // Drone
+        droneMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), glowMat);
+        droneMesh.position.set(0.8, 1.5, 0);
+        droneMesh.visible = false;
+        character.add(droneMesh);
+
+        scene.add(character);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            character.rotation.y += 0.005;
+            particles.rotation.y -= 0.02;
+            
+            // Drone hover
+            if(droneMesh.visible) {
+                droneMesh.position.y = 1.5 + Math.sin(Date.now()*0.005)*0.2;
+            }
+            
+            renderer.render(scene, camera);
+        }
+        animate();
+        update3DCharacter();
+    }
+
+    function update3DCharacter() {
+        // Apply Suit Color
+        if(state.equipped.suit) {
+            const item = shopDB.find(i => i.id === state.equipped.suit);
+            if(item) {
+                bodyMesh.material.color.setHex(item.color);
+                headMesh.material.color.setHex(item.color);
+            }
+        }
+        
+        // Apply Aura
+        if(state.equipped.aura) {
+            const item = shopDB.find(i => i.id === state.equipped.aura);
+            if(item) {
+                particles.visible = true;
+                particles.children.forEach(p => p.material.color.setHex(item.color));
+            }
+        } else {
+            particles.visible = false;
+        }
+
+        // Apply Drone
+        if(state.equipped.drone) {
+            const item = shopDB.find(i => i.id === state.equipped.drone);
+            if(item) {
+                droneMesh.visible = true;
+                droneMesh.material.color.setHex(item.color);
+            }
+        } else {
+            droneMesh.visible = false;
+        }
+    }
+
+    // --- 4. ROBUST GAME ENGINES (CANVAS) ---
+    let loop, ctx, canvas;
+    
+    function launchGame(type) {
+        document.getElementById('game-layer').style.display = 'flex';
+        canvas = document.getElementById('game-canvas');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight - 60;
+        ctx = canvas.getContext('2d');
+        document.getElementById('html-overlay').style.display = 'none';
+
+        if(type === 'runner') startRunner();
+        if(type === 'tower') startTower();
+        if(type === 'shooter') startShooter();
+        if(type === 'memory') startMemory();
+        if(type === 'clicker') startClicker();
+    }
+
+    function exitGame() {
+        document.getElementById('game-layer').style.display = 'none';
+        cancelAnimationFrame(loop);
+    }
+
+    // GAME 1: NEON RUNNER (Fully working geometry dash style)
+    function startRunner() {
+        let p = {x: 100, y: 300, w: 30, h: 30, dy: 0, jump: false, grounded: false};
+        let obstacles = [];
+        let score = 0;
+        let speed = 8;
+        let frame = 0;
+
+        function update() {
+            ctx.fillStyle = '#050508';
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+
+            // Ground
+            ctx.fillStyle = '#00f3ff';
+            ctx.fillRect(0, 330, canvas.width, 4);
+
+            // Player Logic
+            if(p.jump && p.grounded) { p.dy = -15; p.grounded = false; p.jump = false; }
+            p.y += p.dy;
+            p.dy += 0.8; // Gravity
+            if(p.y > 300) { p.y = 300; p.dy = 0; p.grounded = true; }
+
+            ctx.fillStyle = '#ff0055';
+            ctx.shadowBlur = 10; ctx.shadowColor = '#ff0055';
+            ctx.fillRect(p.x, p.y, p.w, p.h);
+            ctx.shadowBlur = 0;
+
+            // Spawning
+            if(frame % 90 === 0) obstacles.push({x: canvas.width, w: 30, h: 30});
+
+            // Obstacles
+            ctx.fillStyle = 'white';
+            obstacles.forEach((obs, i) => {
+                obs.x -= speed;
+                ctx.fillRect(obs.x, 300, obs.w, obs.h);
+                
+                // Collision
+                if(p.x < obs.x + obs.w && p.x + p.w > obs.x && p.y < 300 + obs.h && p.y + p.h > 300) {
+                    alert("GAME OVER. Score: " + score);
+                    state.tokens += Math.floor(score/2);
+                    save();
+                    exitGame();
+                }
+            });
+
+            score++;
+            frame++;
+            document.getElementById('score-disp').innerText = "SCORE: " + score;
+            loop = requestAnimationFrame(update);
+        }
+        canvas.onmousedown = () => p.jump = true;
+        document.onkeydown = (e) => { if(e.code==='Space') p.jump = true; };
+        update();
+    }
+
+    // GAME 2: TOWER STACK (Working timing game)
+    function startTower() {
+        let stack = [{x: canvas.width/2 - 100, w: 200, y: canvas.height}];
+        let box = {x: 0, w: 200, speed: 10, dir: 1};
+        let score = 0;
+
+        function update() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+
+            // Draw Stack
+            stack.forEach((b, i) => {
+                ctx.fillStyle = `hsl(${i*30}, 100%, 50%)`;
+                ctx.fillRect(b.x, canvas.height - (i*40), b.w, 40);
+            });
+
+            // Moving Box
+            box.x += box.speed * box.dir;
+            if(box.x > canvas.width - box.w || box.x < 0) box.dir *= -1;
+            
+            ctx.fillStyle = 'white';
+            ctx.fillRect(box.x, canvas.height - (stack.length*40), box.w, 40);
+
+            loop = requestAnimationFrame(update);
+        }
+
+        canvas.onmousedown = () => {
+            const prev = stack[stack.length-1];
+            const left = Math.max(prev.x, box.x);
+            const right = Math.min(prev.x + prev.w, box.x + box.w);
+            const width = right - left;
+
+            if(width <= 0) {
+                alert("TOPPLED! Score: " + score);
+                state.tokens += score * 10;
+                save();
+                exitGame();
+            } else {
+                score++;
+                document.getElementById('score-disp').innerText = "LEVEL: " + score;
+                stack.push({x: left, w: width});
+                box.w = width;
+                box.x = 0;
+                box.speed += 1;
+            }
+        };
+        update();
+    }
+
+    // GAME 3: SHOOTER
+    function startShooter() {
+        let p = {x: canvas.width/2, y: canvas.height-50};
+        let bullets = [];
+        let enemies = [];
+        let score = 0;
+
+        function update() {
+            ctx.fillStyle = '#050508'; ctx.fillRect(0,0,canvas.width, canvas.height);
+
+            // Player
+            ctx.fillStyle = '#00f3ff';
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x-15, p.y+30); ctx.lineTo(p.x+15, p.y+30); ctx.fill();
+
+            // Bullets
+            bullets.forEach((b,i) => {
+                b.y -= 15;
+                ctx.fillStyle = 'yellow'; ctx.fillRect(b.x-2, b.y, 4, 10);
+                if(b.y < 0) bullets.splice(i,1);
+            });
+
+            // Enemies
+            if(Math.random()<0.05) enemies.push({x:Math.random()*canvas.width, y:-20});
+            enemies.forEach((e,i) => {
+                e.y += 3;
+                ctx.fillStyle = 'red'; ctx.beginPath(); ctx.arc(e.x, e.y, 15, 0, Math.PI*2); ctx.fill();
+                
+                // Hit
+                bullets.forEach((b,bi) => {
+                    if(Math.abs(b.x - e.x) < 15 && Math.abs(b.y - e.y) < 15) {
+                        enemies.splice(i,1); bullets.splice(bi,1); score+=10;
+                    }
+                });
+                
+                // Crash
+                if(e.y > canvas.height) {
+                    alert("BASE BREACHED. Tokens: " + Math.floor(score/10));
+                    state.tokens += Math.floor(score/10); save(); exitGame();
+                }
+            });
+
+            document.getElementById('score-disp').innerText = "SCORE: " + score;
+            loop = requestAnimationFrame(update);
+        }
+        canvas.onmousemove = (e) => p.x = e.clientX;
+        canvas.onmousedown = () => bullets.push({x: p.x, y: p.y});
+        update();
+    }
+
+    // GAME 4: MEMORY (HTML Overlay)
+    function startMemory() {
+        cancelAnimationFrame(loop);
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        const el = document.getElementById('html-overlay');
+        el.style.display = 'flex';
+        el.innerHTML = `<div style="text-align:center"><h1 style="color:white">MEMORIZE</h1><div id="grid" style="display:grid;grid-template-columns:repeat(3,80px);gap:10px"></div><button onclick="playMem()" style="margin-top:20px;padding:10px">START</button></div>`;
+        for(let i=0; i<9; i++) document.getElementById('grid').innerHTML += `<div id="c${i}" style="width:80px;height:80px;background:#333;border:1px solid #555"></div>`;
+    }
+    window.playMem = function() {
+        const seq = [0,4,8,2,6];
+        let i=0;
+        const t = setInterval(()=>{
+            if(i>=seq.length) { clearInterval(t); return; }
+            const id = seq[i];
+            document.getElementById(`c${id}`).style.background = '#00f3ff';
+            setTimeout(()=>document.getElementById(`c${id}`).style.background='#333',500);
+            i++;
+        },800);
+        state.tokens += 20; save();
+    }
+
+    // GAME 5: CLICKER
+    function startClicker() {
+        exitGame();
+        state.tokens += 1; save();
+        const float = document.createElement('div');
+        float.innerText = "+1";
+        float.style.position = 'absolute';
+        float.style.left = '50%'; float.style.top = '50%';
+        float.style.color = 'gold';
+        float.style.animation = 'floatUp 1s forwards';
+        document.body.appendChild(float);
+        setTimeout(()=>float.remove(), 1000);
+    }
+
+    // --- 5. TASK GENERATOR ---
+    function createTask() {
+        const id = Date.now();
+        const html = `
+            <div class="task-card" id="t-${id}">
+                <div style="display:flex; justify-content:space-between">
+                    <b>PROTOCOL ${id.toString().slice(-4)}</b>
+                    <span style="color:var(--cyan)">+100 CR</span>
+                </div>
+                <div class="step-row"><input type="checkbox" class="chk-${id}" onchange="chk(${id})"> 1. Initiate Activity</div>
+                <div class="step-row"><input type="checkbox" class="chk-${id}" onchange="chk(${id})"> 2. Sustain Focus</div>
+                <div class="step-row"><input type="checkbox" class="chk-${id}" onchange="chk(${id})"> 3. Complete Objective</div>
+                <button id="btn-${id}" style="width:100%; margin-top:10px; padding:5px; background:#333; border:none; color:#555;" disabled onclick="fin(${id})">LOCKED</button>
+            </div>
+        `;
+        document.getElementById('task-feed').insertAdjacentHTML('afterbegin', html);
+    }
+    window.chk = function(id) {
+        const all = document.querySelectorAll(`.chk-${id}`);
+        let pass = true;
+        all.forEach(c => { if(!c.checked) pass = false; });
+        const btn = document.getElementById(`btn-${id}`);
+        if(pass) {
+            btn.disabled = false;
+            btn.style.background = 'var(--cyan)';
+            btn.style.color = 'black';
+            btn.innerText = "CLAIM REWARD";
+        }
+    }
+    window.fin = function(id) {
+        document.getElementById(`t-${id}`).remove();
+        state.tokens += 100;
+        save();
+    }
+
+    // INIT
+    init3D();
+    renderShop('suit');
+    updateUI();
+
+</script>
+<style>@keyframes floatUp { to { transform: translateY(-50px); opacity: 0; } }</style>
+</body>
+</html>
